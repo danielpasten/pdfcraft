@@ -717,7 +717,11 @@ fn app_creator<'a>(
             }));
             set_taskbar_icon(window);
         }
-        app.set_startup_update_check(!is_nightly());
+        // This fork is built for managed work computers (Women for Women International): only
+        // finished tools, no AI placeholders or project links, signing goes through Adobe Sign, and
+        // IT deploys updates, so the app never checks for, downloads or installs one itself.
+        app.workplace = true;
+        app.set_startup_update_check(false);
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));

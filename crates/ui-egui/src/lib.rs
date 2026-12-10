@@ -88,7 +88,6 @@ pub use workflows::js_dialogs::JsDialog;
 pub use workflows::ocr_verify::{OcrVerify, Phase};
 
 mod app;
-pub(crate) mod brand;
 pub(crate) mod colour_picker;
 pub(crate) mod credits_data;
 pub mod fonts;
@@ -103,6 +102,7 @@ mod script_dialog;
 mod state;
 mod tools;
 mod workflows;
+mod workplace;
 
 pub(crate) use app::same_file;
 pub use app::settings;
@@ -772,8 +772,13 @@ pub struct PdfCraftApp {
     /// host's file), held while a prompt, dialog or open is under way so that they don't take its
     /// place.
     pub(crate) startup_files: Vec<(String, std::sync::Arc<[u8]>)>,
-    /// The home screen's community card was closed; it comes back next launch (not remembered).
-    pub community_card_closed: bool,
+    /// A build for managed work computers (the desktop app turns it on; see `workplace`): only
+    /// finished tools, and no AI placeholders, project links or update flow.
+    pub workplace: bool,
+    /// A signing action waiting on the workplace build's Adobe Sign prompt (`workplace`).
+    pub(crate) pending_sign: Option<workplace::PendingSign>,
+    /// "Sign here instead" was chosen at the Adobe Sign prompt: no more asking until restart.
+    pub(crate) sign_here_ok: bool,
     /// A document asked to open this address; the user hasn't answered yet (#90, #91).
     pub pending_link: Option<PendingLink>,
     /// A document just opened asks for its window to fit its first page or to be centred

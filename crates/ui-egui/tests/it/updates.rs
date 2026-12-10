@@ -22,7 +22,7 @@ fn release(tag: &str) -> craft::update::Release {
     craft::update::Release {
         tag: tag.to_string(),
         version: craft::update::parse_version(tag),
-        html_url: format!("https://github.com/storytold/pdfcraft/releases/tag/{tag}"),
+        html_url: format!("https://github.com/danielpasten/pdfcraft/releases/tag/{tag}"),
         ..Default::default()
     }
 }

@@ -86,7 +86,7 @@ fn window_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The title bar: Home, the document tabs and Open, then the community, shortcuts, theme and
+/// The title bar: Home, the document tabs and Open, then the project, shortcuts, theme and
 /// Preferences buttons. The window's caption buttons are the bar's own.
 fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -97,9 +97,13 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     };
     // The button names the choice it shows; a click steps to the next one.
     let theme_label = format!("{}: {theme_label}", tl!("Display theme"));
+    let workplace = app.workplace;
     let out = TitleBar::new()
         .trailing(|ui, _| {
-            Button::command("help.discord").label("Discord").icon(IconId::new("messages-square")).tooltip(tl!("Join the ArtCraft Discord")).show(ui);
+            // One click to the project, from anywhere in the app; a workplace build has none (`workplace`).
+            if !workplace {
+                Button::command("help.github").label("GitHub").icon(IconId::new("code-xml")).tooltip(tl!("PdfCraft on GitHub")).show(ui);
+            }
             IconButton::command(IconId::new("circle-help"), "help.shortcuts").show(ui);
             let theme_button = IconButton::command(IconId::new(theme_icon), ThemeChoice::NextMode.command()).label(theme_label.clone()).show(ui);
             let opener = theme_button.response().clone();

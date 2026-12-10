@@ -532,7 +532,9 @@ impl PdfCraftApp {
             pending_urls: Vec::new(),
             startup_superseded: false,
             startup_files: Vec::new(),
-            community_card_closed: false,
+            workplace: false,
+            pending_sign: None,
+            sign_here_ok: false,
             pending_link: None,
             pending_window: None,
             pending_remote_link: None,
@@ -736,7 +738,7 @@ impl eframe::App for PdfCraftApp {
     /// Starts an update that waits for the exit. On macOS the process ends before the app is dropped.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         #[cfg(not(target_arch = "wasm32"))]
-        if !crate::settings::is_nightly() {
+        if !crate::settings::is_nightly() && !self.workplace {
             self.updater.start_pending_update();
         }
         if let Some(at_exit) = self.at_exit.take() {

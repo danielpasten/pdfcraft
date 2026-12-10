@@ -3,7 +3,9 @@
 //! ```text
 //! cargo run -p pdfcraft-ui-egui --example shot -- out.png [file.pdf] [--size 1440x900] [--scale 2] [--page 3 --panel pages …]
 //! ```
-//! `--width N` downscales the image to N pixels wide (README screenshots). Any other
+//! `--width N` downscales the image to N pixels wide (README screenshots). `--workplace on`
+//! shows the workplace build (`PdfCraftApp::workplace`), as the desktop app runs, and `--run ID`
+//! runs registry command ID once the file is open (`--run sign.digital` shows its prompt). Any other
 //! `--key value` pair is passed to `PdfCraftApp::set_option`
 //! (the same verbs as the desktop app's command-line flags and the future control channel).
 //! `--ocr-verify on` ignores any file and instead builds a synthetic scanned page, recognizes
@@ -66,6 +68,8 @@ fn main() -> Result<(), String> {
     let (mut size, mut scale) = (egui::vec2(1440.0, 900.0), 2.0f32);
     let mut width: Option<u32> = None;
     let mut ocr_verify = false;
+    let mut workplace = false;
+    let mut run: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
         match a.strip_prefix("--") {
             Some("size") => {
@@ -76,12 +80,15 @@ fn main() -> Result<(), String> {
             Some("scale") => scale = args.next().and_then(|v| v.parse().ok()).ok_or("bad --scale")?,
             Some("width") => width = Some(args.next().and_then(|v| v.parse().ok()).ok_or("bad --width")?),
             Some("ocr-verify") => ocr_verify = args.next().is_some_and(|v| v == "on"),
+            Some("workplace") => workplace = args.next().is_some_and(|v| v == "on"),
+            Some("run") => run.push(args.next().ok_or("--run ID")?),
             Some(k) => opts.push((k.to_string(), args.next().unwrap_or_default())),
             None => file = Some(a),
         }
     }
     let mut harness = Harness::builder().with_size(size).with_pixels_per_point(scale).build_eframe(move |cc| {
         let mut app = PdfCraftApp::new(&cc.egui_ctx);
+        app.workplace = workplace;
         if ocr_verify {
             if let Err(e) = load_ocr_verify(&mut app) {
                 eprintln!("shot: --ocr-verify: {e}");
@@ -98,6 +105,11 @@ fn main() -> Result<(), String> {
         for (k, v) in &opts {
             if let Err(e) = app.set_option(&egui::Context::default(), k, v) {
                 eprintln!("shot: --{k} {v}: {e}");
+            }
+        }
+        for id in &run {
+            if !app.execute(&cc.egui_ctx, id) {
+                eprintln!("shot: --run {id}: the command did not run");
             }
         }
         app

@@ -75,15 +75,16 @@ pub fn left_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         _ if app.active.is_some() && crate::organize_panel::showing(app) => crate::organize_panel::panel(app, ui),
         LeftPanel::AllTools => all_tools(app, ui),
         LeftPanel::Tool(id) => match catalog::group(id) {
-            Some(g) => tool_detail(app, ui, g),
-            None => app.left = LeftPanel::AllTools,
+            Some(g) if app.tool_group_shown(g) => tool_detail(app, ui, g),
+            _ => app.left = LeftPanel::AllTools,
         },
         LeftPanel::CalculationOrder => crate::calc_order_ui::panel(app, ui),
     }
 }
 
-/// One tool-group row: its icon, label, badge and the pin part.
-fn tool_row(g: &'static ToolGroup, pinned: bool) -> ListRow<'static> {
+/// One tool-group row: its icon, label, badge and the pin part. `availability` is how the group presents itself in
+/// this build ([`PdfCraftApp::group_availability`]).
+fn tool_row(g: &'static ToolGroup, pinned: bool, availability: Availability) -> ListRow<'static> {
     let mut row = ListRow::new(tl!(g.label).to_owned()).icon(IconSpec::svg(IconId::new(g.icon)));
     row = row.hue(data_hue(g), HueTarget::Icon);
     if let Some(b) = g.badge {
@@ -92,7 +93,7 @@ fn tool_row(g: &'static ToolGroup, pinned: bool) -> ListRow<'static> {
     let pin_name = if pinned { tl!("Unpin from Home") } else { tl!("Pin to Home") }.to_owned();
     let face = TrailingFace::Icon(IconSpec::svg(IconId::new("pin")));
     row = if pinned { row.trailing_part(PIN, face, pin_name) } else { row.trailing_part_revealed(PIN, face, pin_name) };
-    let tip = match g.availability {
+    let tip = match availability {
         Availability::Ready => tl!("Available").to_string(),
         Availability::Planned(m) => format!("{} {m} — {}", tl!("Planned for milestone"), tl!("open to see what it will include")),
         Availability::Provider => tl!("Optional: needs an AI provider you configure").into(),
@@ -100,20 +101,24 @@ fn tool_row(g: &'static ToolGroup, pinned: bool) -> ListRow<'static> {
     row.tooltip(tip)
 }
 
-fn visible_tools(expanded: bool) -> &'static [ToolGroup] {
-    if expanded { TOOL_GROUPS } else { &TOOL_GROUPS[..COLLAPSED_TOOLS.min(TOOL_GROUPS.len())] }
+/// The groups the All tools list shows: the first few until expanded, of those this build shows.
+fn visible_tools(app: &PdfCraftApp, expanded: bool) -> Vec<&'static ToolGroup> {
+    let shown = TOOL_GROUPS.iter().filter(|g| app.tool_group_shown(g));
+    if expanded { shown.collect() } else { shown.take(COLLAPSED_TOOLS).collect() }
 }
 
 /// The natural sidebar width of all localized rows, including icons, badges, pins and the dock body's two insets.
-pub(super) fn all_tools_width(ui: &egui::Ui, expanded: bool) -> f32 {
+pub(super) fn all_tools_width(app: &PdfCraftApp, ui: &egui::Ui, expanded: bool) -> f32 {
     let env = craft::ui::runtime::env::Env::of(ui);
-    let cache = egui::Id::unique(("all-tools-width", crate::i18n::current().code(), expanded));
+    let cache = egui::Id::unique(("all-tools-width", crate::i18n::current().code(), expanded, app.workplace));
     if let Some((tokens, width)) = ui.data(|data| data.get_temp::<(std::sync::Arc<_>, f32)>(cache))
         && std::sync::Arc::ptr_eq(&tokens, &env.tokens)
     {
         return width;
     }
-    let rows = visible_tools(expanded).iter().map(|group| tool_row(group, true).measure_in(ui, craft::behavior::Proposal::Ideal).x);
+    let rows = visible_tools(app, expanded)
+        .into_iter()
+        .map(|group| tool_row(group, true, app.group_availability(group)).measure_in(ui, craft::behavior::Proposal::Ideal).x);
     let width = (rows.fold(0.0, f32::max) + 2.0 * env.tokens.space.pad.regular).ceil();
     ui.data_mut(|data| data.insert_temp(cache, (std::sync::Arc::clone(&env.tokens), width)));
     width
@@ -127,26 +132,27 @@ fn all_tools(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 }
 
 fn all_tools_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
-    let shown = visible_tools(app.all_tools_expanded);
+    let shown = visible_tools(app, app.all_tools_expanded);
     let pins: Vec<bool> = shown.iter().map(|g| app.is_tool_pinned(g.id)).collect();
+    let availability: Vec<Availability> = shown.iter().map(|g| app.group_availability(g)).collect();
     let out = List::<usize>::new(tl!("All tools").to_owned())
         .natural_height(true)
         .select(SelectMode::Single)
         .activate(ActivateOn::Click)
         .selection(Bind::given(Selection::default()))
-        .show_items(ui, &Rows(shown.len()), &mut |at, _| match (shown.get(*at), pins.get(*at)) {
-            (Some(g), Some(pinned)) => tool_row(g, *pinned),
+        .show_items(ui, &Rows(shown.len()), &mut |at, _| match (shown.get(*at), pins.get(*at), availability.get(*at)) {
+            (Some(g), Some(pinned), Some(availability)) => tool_row(g, *pinned, *availability),
             _ => ListRow::spacer(),
         });
     for event in out.events {
         match event {
             CollectionEvent::Activate(at) => {
-                if let Some(g) = TOOL_GROUPS.get(at) {
+                if let Some(g) = shown.get(at) {
                     app.select_tool(ui.ctx(), g.id);
                 }
             }
             CollectionEvent::Item(at, RowEvent::Trailing { part, .. }) if part == PIN => {
-                if let Some(g) = TOOL_GROUPS.get(at) {
+                if let Some(g) = shown.get(at) {
                     app.toggle_pin_tool(g.id);
                 }
             }
@@ -166,9 +172,16 @@ enum Line {
     Item(&'static ToolItem),
 }
 
-/// One item row: its icon, label and the availability chip.
-fn item_row(g: &'static ToolGroup, item: &'static ToolItem) -> ListRow<'static> {
+/// One item row: its icon, label and the availability chip. A workplace build (`workplace`) shows only what works,
+/// so a Ready chip on every row says nothing, and keeps the tooltip to the name: the command id is for scripting.
+fn item_row(g: &'static ToolGroup, item: &'static ToolItem, workplace: bool) -> ListRow<'static> {
     let ready = item.availability == Availability::Ready;
+    if workplace && ready {
+        return ListRow::new(tl!(item.label).to_owned())
+            .icon(IconSpec::svg(IconId::new(item.icon)))
+            .hue(data_hue(g), HueTarget::Icon)
+            .tooltip(tl!(item.label).to_owned());
+    }
     let chip = match item.availability {
         Availability::Ready => tl!("Ready"),
         Availability::Planned(m) => m,
@@ -190,8 +203,15 @@ fn tool_detail(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static ToolGroup) 
         edit_panel(app, ui, g);
         return;
     }
-    if let Availability::Planned(m) = g.availability {
+    if let Availability::Planned(m) = app.group_availability(g) {
         caption_row(ui, &format!("{} {m}. {}", tl!("Coming in milestone"), tl!("Items marked Ready work today.")), false);
+    }
+    // A workplace build sends official signatures and signature requests to Adobe Sign (`workplace`).
+    if app.workplace
+        && matches!(g.id, "fill_sign" | "certificate")
+        && Button::new(tl!("Request signatures (Adobe Sign)").to_owned()).variant(Variant::PRIMARY).icon(IconId::new("signature")).show(ui).clicked()
+    {
+        app.open_url(crate::workplace::ADOBE_SIGN);
     }
     if g.id == "measure" {
         crate::measure_ui::panel(app, ui);
@@ -224,14 +244,22 @@ fn tool_detail(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static ToolGroup) 
     let mut run = None;
     let mut lines = Vec::new();
     for s in g.sections {
-        lines.push(Line::Heading(s.title));
-        for item in s.items {
-            if g.id == "fill_sign" && (item.command.starts_with("sign.fill.signature") || item.command.starts_with("sign.fill.initials")) {
-                continue;
-            }
-            lines.push(Line::Item(item));
+        let items: Vec<&'static ToolItem> = s
+            .items
+            .iter()
+            .filter(|item| {
+                app.tool_item_shown(item)
+                    && !(g.id == "fill_sign" && (item.command.starts_with("sign.fill.signature") || item.command.starts_with("sign.fill.initials")))
+            })
+            .collect();
+        // A section left without entries in this build has no heading either.
+        if items.is_empty() && app.workplace {
+            continue;
         }
+        lines.push(Line::Heading(s.title));
+        lines.extend(items.into_iter().map(Line::Item));
     }
+    let workplace = app.workplace;
     let mut list = List::<usize>::new(tl!(g.label).to_owned());
     if g.id == "fill_sign" {
         list = list.sizing(Sizing::Content).natural_height(true);
@@ -241,7 +269,7 @@ fn tool_detail(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static ToolGroup) 
         &Rows(lines.len()),
         &mut |at, _| match lines.get(*at) {
             Some(Line::Heading(title)) => ListRow::new(tl!(title).to_owned()).heading().ink(RowInk::Dimmed),
-            Some(Line::Item(item)) => item_row(g, item),
+            Some(Line::Item(item)) => item_row(g, item, workplace),
             None => ListRow::spacer(),
         },
     );

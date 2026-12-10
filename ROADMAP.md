@@ -266,6 +266,7 @@ Ranked; detail and the full milestone table in [docs/roadmap.md](docs/roadmap.md
 | 8 | 1.0 polish: performance, right-to-left, missing languages, keyboard-only (M14) | 55–95 |
 
 ## Progress log
+- **2026-12-10 (fork, WfWI staff build on 0.23.2):** Rebuilt the Women for Women International staff build on upstream 0.23.2. The ArtCraft trademarks stay out, as their terms require of forks: no logos, Discord, website or Crafting Apps links, and every project link goes to github.com/danielpasten/pdfcraft. The workplace build hides unfinished tools, never checks for or installs updates (Intune does), and asks before every way to sign, including the signature pad's finish, to use Adobe Sign for official signatures. The Windows installer keeps the fork's upgrade code, names Women for Women International as publisher and folder, and installs for all users with `ALLUSERS=1`. Estimates unchanged.
 - **2026-10-16 (M4, Insert from File):** Catalog attachments come along with inserted pages in the same undo step. Existing attachments and destination name trees stay; duplicate UTF-16 keys keep their encoding. Generated engine regressions cover save/undo/redo and failed-batch rollback. Estimates unchanged.
 
 - **2026-11-18 (M7, #7687):** PDF-page watermarks clip the source CropBox to MediaBox before sizing and rotating the imported form. Synthetic geometry and save/reopen render regressions cover oversized and partially overlapping crops; estimates unchanged.

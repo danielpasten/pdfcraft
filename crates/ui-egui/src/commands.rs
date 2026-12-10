@@ -390,11 +390,19 @@ impl PdfCraftApp {
             return if id == "edit.copy" { self.copy_from_canvas(ctx, i) } else { self.cut_from_canvas(ctx, i) };
         }
         let Some(spec) = commands::command(id) else { return false };
+        // A workplace build leaves these out (`workplace`), even when dispatched by id.
+        if self.command_hidden(id) {
+            return false;
+        }
         let close_empty_window = id == "file.close" && self.active.is_none() && mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32");
         if !close_empty_window && !self.command_enabled(spec) {
             let why = self.disabled_reason(spec);
             self.notify(why);
             return false;
+        }
+        // A workplace build asks first: official signatures go through Adobe Sign.
+        if self.hold_for_adobe_sign(crate::workplace::PendingSign::Command(spec.id)) {
+            return true;
         }
         let active = self.active;
         let targets = active.map(|i| self.views[i].target_pages()).unwrap_or_default();

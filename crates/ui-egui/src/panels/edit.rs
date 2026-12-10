@@ -73,7 +73,7 @@ pub(super) fn edit_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static T
                 .iter()
                 .filter(|s| s.title == "Add content")
                 .flat_map(|s| s.items.iter())
-                .filter(|i| i.command != "edit.edit_text")
+                .filter(|i| i.command != "edit.edit_text" && app.tool_item_shown(i))
                 .collect();
             let shown = if app.edit_more { content.len() } else { EDIT_CONTENT_SHOWN.min(content.len()) };
             for i in content.iter().take(shown) {
@@ -96,8 +96,8 @@ pub(super) fn edit_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static T
         });
 
         Section::fixed(tl!("Other options").to_string()).show(ui, |ui, _| {
-            for other in EDIT_OTHER_TOOLS.iter().filter_map(|id| catalog::group(id)) {
-                if clicked(&tool_row(ui, other.icon, tl!(other.label), other.availability, false)) {
+            for other in EDIT_OTHER_TOOLS.iter().filter_map(|id| catalog::group(id)).filter(|g| app.tool_group_shown(g)) {
+                if clicked(&tool_row(ui, other.icon, tl!(other.label), app.group_availability(other), false)) {
                     tool = Some(other.id);
                 }
             }

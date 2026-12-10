@@ -144,6 +144,10 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         row("tag", "Page labels", Some(Act::Command("page.number")), true, false, true),
         row("info", "Page properties", Some(Act::Command("page.properties")), true, false, false),
     ];
+    // A workplace build lists only what works (`workplace`).
+    if app.workplace {
+        lines.retain(|line| !matches!(line, Line::Row { later: true, .. }));
+    }
     let out = List::<usize>::new(tl!("Page actions").to_owned())
         .select(SelectMode::Single)
         .activate(ActivateOn::Click)

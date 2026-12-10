@@ -108,14 +108,15 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
 /// that are not commands of their own.
 fn palette_entries(app: &PdfCraftApp, ctx: &egui::Context) -> Vec<HelpEntry> {
     let mut entries = app.menu_bar(ctx).help_entries(crate::menus::shell_target(ctx), &crate::menus::layout_options());
-    for group in TOOL_GROUPS {
-        if group.availability == Availability::Ready {
+    for group in TOOL_GROUPS.iter().filter(|g| app.tool_group_shown(g)) {
+        if app.group_availability(group) == Availability::Ready {
             let select = CommandRef::with_params("tool.group", serde_json::json!({ "group": group.id }));
             entries.push(HelpEntry::new(select, tl!(group.label)).with_path([tl!("Tool")]));
         }
         for section in group.sections {
             for item in section.items {
-                if item.availability == Availability::Ready && pdfcraft_engine::commands::command(item.command).is_none() {
+                if item.availability == Availability::Ready && app.tool_item_shown(item) && pdfcraft_engine::commands::command(item.command).is_none()
+                {
                     entries.push(HelpEntry::new(item.command, tl!(item.label)).with_path([tl!(group.label)]));
                 }
             }

@@ -25,6 +25,8 @@ pub(crate) struct OpenPrompts {
     pub(crate) lock_signatures: Option<DialogId>,
     /// The confirmation question before deleting pages.
     pub(crate) delete_pages: Option<DialogId>,
+    /// The workplace build's Adobe Sign question before signing (`pending_sign`).
+    pub(crate) adobe_sign: Option<DialogId>,
 }
 
 /// `name` cut to at most `max` characters by replacing its middle with "…", keeping the start and
@@ -229,6 +231,7 @@ impl PdfCraftApp {
                 self.delete_pages_draft = None;
             }
         }
+        self.adobe_sign_pass(ctx);
         if self.pending_link.is_some() && self.prompts.link.is_none() {
             self.ask_link();
         }

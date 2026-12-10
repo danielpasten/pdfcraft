@@ -41,7 +41,9 @@ fn extra_forbidden_roots() -> Vec<PathBuf> {
     {
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             if let Some(base) = non_empty_abs_env(key) {
-                roots.push(base.join("ArtCraft").join("PdfCraft"));
+                roots.push(base.join("Women for Women International").join("PdfCraft"));
+                // Where this fork's earlier per-machine MSI installed, which updates keep.
+                roots.push(base.join("PdfCraft"));
             }
         }
     }

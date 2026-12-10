@@ -49,14 +49,15 @@ fn query_stamp(query: &str) -> u64 {
 }
 
 /// One tool's tile: its icon and name, then the `items` the search found it by or, when there are
-/// none, its availability (a planned tool is dimmed with its milestone).
-fn tile(g: &'static ToolGroup, items: &[&'static str]) -> Tile<'static> {
+/// none, its availability (a planned tool is dimmed with its milestone). `availability` is how the group presents
+/// itself in this build ([`PdfCraftApp::group_availability`]).
+fn tile(g: &'static ToolGroup, items: &[&'static str], availability: Availability) -> Tile<'static> {
     let mut tile = Tile::new(tl!(g.label).to_owned())
         .icon(IconSpec::svg(IconId::new(g.icon)))
         .hue(DataColor::new(Color32::from_rgb(g.hue[0], g.hue[1], g.hue[2])));
     // What found the tool, or else whether it works today.
     let note = if items.is_empty() {
-        match g.availability {
+        match availability {
             Availability::Ready => String::new(),
             Availability::Planned(m) => format!("{} · {m}", tl!("Planned")),
             Availability::Provider => g.badge.map(|b| tl!(b).to_owned()).unwrap_or_default(),
@@ -67,7 +68,7 @@ fn tile(g: &'static ToolGroup, items: &[&'static str]) -> Tile<'static> {
     if !note.is_empty() {
         tile = tile.detail(note);
     }
-    if g.availability != Availability::Ready {
+    if availability != Availability::Ready {
         return tile.dimmed();
     }
     match g.badge {
@@ -98,11 +99,19 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             let mut spans = Vec::new();
             for category in TOOL_CATEGORIES {
                 let start = shown.len();
-                shown.extend(category.groups.iter().filter_map(|id| catalog::group(id)).filter_map(|g| matches(&matcher, g).map(|m| (g, m))));
+                shown.extend(
+                    category
+                        .groups
+                        .iter()
+                        .filter_map(|id| catalog::group(id))
+                        .filter(|g| app.tool_group_shown(g))
+                        .filter_map(|g| matches(&matcher, g).map(|m| (g, m))),
+                );
                 if shown.len() > start {
                     spans.push((start, shown.len() - start, tl!(category.label).to_owned()));
                 }
             }
+            let availability: Vec<Availability> = shown.iter().map(|(g, _)| app.group_availability(g)).collect();
             // The header rows are keyed after the tiles, whose keys are their positions.
             let groups: Vec<TileGroup<usize>> =
                 spans.into_iter().enumerate().map(|(at, (start, count, title))| TileGroup::new(shown.len() + at, start, count, title)).collect();
@@ -116,9 +125,9 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 .selection(Bind::given(Selection::default()))
                 .rows_stamp(query_stamp(&query))
                 .empty(tl!("No tools match your search.").to_owned())
-                .show_items(ui, &Rows(shown.len()), &mut |at, _| match shown.get(*at) {
-                    Some((g, items)) => tile(g, items),
-                    None => Tile::new(String::new()),
+                .show_items(ui, &Rows(shown.len()), &mut |at, _| match (shown.get(*at), availability.get(*at)) {
+                    (Some((g, items)), Some(availability)) => tile(g, items, *availability),
+                    _ => Tile::new(String::new()),
                 });
             for event in &grid.response.events {
                 if let CollectionEvent::Activate(at) = event

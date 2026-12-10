@@ -873,7 +873,7 @@ fn finish_sign_requests(
             crate::side_panels::set_panel_visible(app, RightPanel::Signatures.into(), true);
         } else {
             let page = app.views[index].view.current;
-            app.start_signing(ctx, page, None, Some(field), None);
+            app.sign_field(ctx, page, field);
         }
     }
     tool

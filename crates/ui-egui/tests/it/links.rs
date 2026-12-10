@@ -1,5 +1,4 @@
-//! Community links: the About dialog shows the credits, and the home screen's community card
-//! closes for the run.
+//! Project links: the title bar's GitHub button opens the repository, and the About dialog shows the credits.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -20,16 +19,11 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
 }
 
 #[test]
-fn home_community_card_closes_for_this_run() {
+fn github_button_in_the_title_bar_opens_the_repository() {
     let mut h = harness(|_| {});
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community");
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community").get_by_label("Close").click();
-    h.run_steps(2);
-    assert!(h.state().community_card_closed);
-    assert!(h.query_by_label("Join the ArtCraft community").is_none());
-    assert!(h.query_by_label("Join our Discord").is_none());
-    // Not remembered: a fresh app shows the card again.
-    assert!(!crate::control::new_app().community_card_closed);
+    h.get_by_label("GitHub").click();
+    assert_eq!(crate::support::step_collecting_urls(&mut h, 3), vec![pdfcraft_engine::links::GITHUB.to_string()]);
+    assert_eq!(pdfcraft_engine::links::GITHUB, "https://github.com/danielpasten/pdfcraft");
 }
 
 /// Runs frames until the node labelled `label` exists and has stopped moving, then returns it. A table row is named by
